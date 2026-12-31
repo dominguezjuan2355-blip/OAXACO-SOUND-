@@ -2,7 +2,7 @@
 
 Aplicación Android de audio para escuchar archivos locales con controles de sonido y una interfaz oscura estilo Liquid Glass.
 
-## Versión 0.2.0
+## Versión 0.3.0
 - Reproductor con selección múltiple de archivos.
 - Cola de reproducción automática.
 - Anterior / siguiente, pausa, reanudar, detener y barra de búsqueda.
@@ -10,7 +10,9 @@ Aplicación Android de audio para escuchar archivos locales con controles de son
 - Refuerzo digital de hasta +12 dB mediante LoudnessEnhancer cuando está disponible.
 - Bass Boost, ecualizador de 5 bandas y Virtualizer cuando el dispositivo los expone.
 - Presets: Sub/Bass, Voz, Pop, Espacial y Plano.
+- Balance estéreo izquierda/derecha.
 - Temporizador para pausar la reproducción en 15, 30 o 60 minutos.
+- Guarda ecualización, graves, Boost, balance y preset entre sesiones.
 - Detección informativa de la salida de audio activa, incluida Bluetooth.
 - Compilación automática del APK debug en GitHub Actions.
 

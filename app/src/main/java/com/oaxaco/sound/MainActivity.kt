@@ -104,6 +104,8 @@ private fun OaxacoSoundApp() {
     var positionMs by remember { mutableStateOf(0L) }
     var durationMs by remember { mutableStateOf(0L) }
     var sleepMinutes by remember { mutableStateOf(0) }
+    var shuffleOn by remember { mutableStateOf(soundPrefs.getBoolean("shuffle", false)) }
+    var repeatMode by remember { mutableStateOf(soundPrefs.getString("repeat", "OFF") ?: "OFF") }
     var activePreset by remember { mutableStateOf(soundPrefs.getString("preset", "PERSONAL") ?: "PERSONAL") }
 
     fun startTrack(index: Int) {
@@ -124,12 +126,19 @@ private fun OaxacoSoundApp() {
                 effectInfo = engine.effectStatus()
             },
             onCompleted = {
-                if (index + 1 < queue.size) {
-                    startTrack(index + 1)
-                } else {
-                    isPlaying = false
-                    positionMs = durationMs
-                    status = "Lista terminada"
+                when {
+                    repeatMode == "ONE" -> startTrack(index)
+                    shuffleOn && queue.size > 1 -> {
+                        val candidates = queue.indices.filter { it != index }
+                        startTrack(candidates.random())
+                    }
+                    index + 1 < queue.size -> startTrack(index + 1)
+                    repeatMode == "LIST" && queue.isNotEmpty() -> startTrack(0)
+                    else -> {
+                        isPlaying = false
+                        positionMs = durationMs
+                        status = "Lista terminada"
+                    }
                 }
             },
             onError = { message ->
@@ -188,7 +197,7 @@ private fun OaxacoSoundApp() {
         }
     }
 
-    LaunchedEffect(boost, bass, virtualizerOn, eq, stereoBalance, activePreset) {
+    LaunchedEffect(boost, bass, virtualizerOn, eq, stereoBalance, activePreset, shuffleOn, repeatMode) {
         engine.setBoost(boost)
         engine.setBass(bass)
         engine.setVirtualizerEnabled(virtualizerOn)
@@ -200,6 +209,8 @@ private fun OaxacoSoundApp() {
             .putBoolean("virtualizer", virtualizerOn)
             .putFloat("balance", stereoBalance)
             .putString("preset", activePreset)
+            .putBoolean("shuffle", shuffleOn)
+            .putString("repeat", repeatMode)
             .putFloat("eq_0", eq[0])
             .putFloat("eq_1", eq[1])
             .putFloat("eq_2", eq[2])
@@ -341,6 +352,18 @@ private fun OaxacoSoundApp() {
                             if (queue.isNotEmpty() && selectedIndex + 1 < queue.size) startTrack(selectedIndex + 1)
                         }
                         Text("${queue.size} archivo(s) en la lista", color = SoftText, fontSize = 10.sp)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SmallAction(if (shuffleOn) "MEZCLA: ON" else "MEZCLA: OFF") {
+                            shuffleOn = !shuffleOn
+                        }
+                        SmallAction("REPETIR: ${repeatMode}") {
+                            repeatMode = when (repeatMode) {
+                                "OFF" -> "LIST"
+                                "LIST" -> "ONE"
+                                else -> "OFF"
+                            }
+                        }
                     }
                     if (isPlaying) {
                         Spacer(Modifier.height(5.dp))

@@ -255,6 +255,10 @@ private fun OaxacoSoundApp() {
                         valueRange = 0f..1f
                     )
                     Text("Llega hasta el máximo permitido por Android.", color = SoftText, fontSize = 11.sp)
+                    SmallAction("PONER AL MÁXIMO") {
+                        systemVolume = 1f
+                        engine.setSystemVolumePercent(1f)
+                    }
                 }
 
                 GlassPanel {

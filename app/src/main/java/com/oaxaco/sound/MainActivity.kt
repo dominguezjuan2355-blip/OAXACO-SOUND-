@@ -1,6 +1,10 @@
 package com.oaxaco.sound
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
@@ -85,19 +89,19 @@ private fun OaxacoSoundApp() {
         context.getSharedPreferences("oaxaco_sound_settings", android.content.Context.MODE_PRIVATE)
     }
     var systemVolume by remember { mutableStateOf(engine.systemVolumePercent()) }
-    var boost by remember { mutableStateOf(soundPrefs.getFloat("boost", 4f)) }
-    var bass by remember { mutableStateOf(soundPrefs.getFloat("bass", 35f)) }
+    var boost by remember { mutableStateOf(soundPrefs.getFloat("boost", 0f)) }
+    var bass by remember { mutableStateOf(soundPrefs.getFloat("bass", 15f)) }
     var virtualizerOn by remember { mutableStateOf(soundPrefs.getBoolean("virtualizer", false)) }
     var stereoBalance by remember { mutableStateOf(soundPrefs.getFloat("balance", 0f)) }
     var effectInfo by remember { mutableStateOf("Los efectos se activan al reproducir audio.") }
     var eq by remember {
         mutableStateOf(
             listOf(
-                soundPrefs.getFloat("eq_0", 0f),
-                soundPrefs.getFloat("eq_1", 0f),
+                soundPrefs.getFloat("eq_0", -4f),
+                soundPrefs.getFloat("eq_1", -2f),
                 soundPrefs.getFloat("eq_2", 0f),
-                soundPrefs.getFloat("eq_3", 0f),
-                soundPrefs.getFloat("eq_4", 0f)
+                soundPrefs.getFloat("eq_3", 1f),
+                soundPrefs.getFloat("eq_4", 1f)
             )
         )
     }
@@ -106,7 +110,66 @@ private fun OaxacoSoundApp() {
     var sleepMinutes by remember { mutableStateOf(0) }
     var shuffleOn by remember { mutableStateOf(soundPrefs.getBoolean("shuffle", false)) }
     var repeatMode by remember { mutableStateOf(soundPrefs.getString("repeat", "OFF") ?: "OFF") }
-    var activePreset by remember { mutableStateOf(soundPrefs.getString("preset", "PERSONAL") ?: "PERSONAL") }
+    var activePreset by remember { mutableStateOf(soundPrefs.getString("preset", "MSA-9012") ?: "MSA-9012") }
+    var globalEnabled by remember { mutableStateOf(soundPrefs.getBoolean("global_enabled", false)) }
+    var globalStatus by remember {
+        mutableStateOf(soundPrefs.getString("global_status", "Modo global desactivado") ?: "Modo global desactivado")
+    }
+
+    fun globalEqValues(): FloatArray {
+        val bassTrim = ((bass - 50f) / 50f * 2f).coerceIn(-2f, 2f)
+        return floatArrayOf(
+            (eq[0] + bassTrim).coerceIn(-8f, 4f),
+            (eq[1] + bassTrim * 0.5f).coerceIn(-8f, 4f),
+            eq[2].coerceIn(-8f, 4f),
+            eq[3].coerceIn(-8f, 4f),
+            eq[4].coerceIn(-8f, 4f)
+        )
+    }
+
+    fun sendGlobalCommand(action: String) {
+        val serviceIntent = Intent(context, GlobalAudioService::class.java).apply {
+            this.action = action
+            putExtra(GlobalAudioService.EXTRA_EQ, globalEqValues())
+        }
+        if (action == GlobalAudioService.ACTION_START && Build.VERSION.SDK_INT >= 26) {
+            context.startForegroundService(serviceIntent)
+        } else {
+            context.startService(serviceIntent)
+        }
+    }
+
+    fun startGlobalService() {
+        soundPrefs.edit().putBoolean("global_enabled", true).apply()
+        globalEnabled = true
+        globalStatus = "Iniciando el motor global…"
+        sendGlobalCommand(GlobalAudioService.ACTION_START)
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {
+        // The audio service can still run when notification permission is denied;
+        // Android will show its foreground-service indicator in system UI.
+        startGlobalService()
+    }
+
+    fun activateGlobal() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            startGlobalService()
+        }
+    }
+
+    fun deactivateGlobal() {
+        soundPrefs.edit().putBoolean("global_enabled", false).apply()
+        globalEnabled = false
+        globalStatus = "Modo global desactivado"
+        sendGlobalCommand(GlobalAudioService.ACTION_STOP)
+    }
 
     fun startTrack(index: Int) {
         if (index !in queue.indices) return
@@ -183,6 +246,19 @@ private fun OaxacoSoundApp() {
             positionMs = engine.currentPositionMs()
             durationMs = engine.durationMs()
             delay(400)
+        }
+    }
+
+    LaunchedEffect(globalEnabled, eq, bass) {
+        if (globalEnabled) {
+            sendGlobalCommand(GlobalAudioService.ACTION_UPDATE)
+        }
+    }
+
+    LaunchedEffect(globalEnabled) {
+        while (globalEnabled) {
+            globalStatus = soundPrefs.getString("global_status", globalStatus) ?: globalStatus
+            delay(900)
         }
     }
 
@@ -271,7 +347,7 @@ private fun OaxacoSoundApp() {
                     Spacer(Modifier.height(7.dp))
                     Text(output, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "Conecta la bocina desde Android > Salida multimedia. OAXACO procesa el audio de su propio reproductor.",
+                        "Conecta la MSA-9012 desde Android > Salida multimedia. El modo global intenta procesar YouTube Music y otras apps compatibles.",
                         color = SoftText,
                         fontSize = 11.sp
                     )
@@ -280,7 +356,41 @@ private fun OaxacoSoundApp() {
                 }
 
                 GlassPanel {
-                    Text("REPRODUCTOR", color = SoftText, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                    Text("MODO GLOBAL · YOUTUBE MUSIC", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                    Text(
+                        "Efectos para la salida multimedia de Android. Puedes usar YouTube Music y apagar la pantalla sin pagar por segundo plano.",
+                        color = SoftText,
+                        fontSize = 11.sp
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(if (globalEnabled) "PROCESAMIENTO SOLICITADO" else "MODO GLOBAL APAGADO", color = if (globalEnabled) ElectricBlue else SoftText, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                            Text(globalStatus, color = SoftText, fontSize = 10.sp)
+                        }
+                        Switch(
+                            checked = globalEnabled,
+                            onCheckedChange = { enabled ->
+                                if (enabled) activateGlobal() else deactivateGlobal()
+                            }
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    SmallAction("PERFIL MSA-9012") {
+                        eq = listOf(-5f, -3f, 0f, 1f, 1f)
+                        bass = 15f
+                        boost = 0f
+                        activePreset = "MSA-9012"
+                    }
+                    Text(
+                        "Este perfil recorta subgrave y graves, deja margen digital y usa un limitador de picos. Puede reducir cortes por sobrecarga, pero no anula la protección eléctrica o térmica del bafle.",
+                        color = SoftText,
+                        fontSize = 10.sp
+                    )
+                }
+
+                GlassPanel {
+                    Text("REPRODUCTOR LOCAL (OPCIONAL)", color = SoftText, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
                     Spacer(Modifier.height(8.dp))
                     Text(
                         selectedName,
@@ -384,18 +494,14 @@ private fun OaxacoSoundApp() {
                         },
                         valueRange = 0f..1f
                     )
-                    Text("Llega hasta el máximo permitido por Android.", color = SoftText, fontSize = 11.sp)
-                    SmallAction("PONER AL MÁXIMO") {
-                        systemVolume = 1f
-                        engine.setSystemVolumePercent(1f)
-                    }
+                    Text("Evita el máximo si la MSA-9012 se apaga. Prueba un nivel moderado y ajusta el bafle poco a poco.", color = SoftText, fontSize = 11.sp)
                 }
 
                 GlassPanel {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("VOLUME BOOST", color = Color.White, fontWeight = FontWeight.Black, fontSize = 15.sp, letterSpacing = 1.sp)
-                            Text("Refuerzo digital del reproductor OAXACO", color = SoftText, fontSize = 11.sp)
+                            Text("Solo afecta al reproductor local; no a YouTube Music", color = SoftText, fontSize = 11.sp)
                         }
                         Text("+${boost.toInt()} dB", color = ElectricBlue, fontSize = 20.sp, fontWeight = FontWeight.Black)
                     }
@@ -534,14 +640,14 @@ private fun OaxacoSoundApp() {
                     Text("COMPATIBILIDAD", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     Text(effectInfo, color = ElectricBlue, fontSize = 12.sp)
                     Text(
-                        "Los efectos dependen de Android, del fabricante y de la salida Bluetooth. Si el teléfono no los expone, la app no puede activarlos a la fuerza.",
+                        "El modo global usa la sesión de salida de Android, una función obsoleta y dependiente del fabricante. Que el motor se cree no garantiza que YouTube Music pase por él; debes comprobarlo escuchando.",
                         color = SoftText,
                         fontSize = 11.sp
                     )
                 }
 
                 Text(
-                    "OAXACO SOUND  •  BUILD 0.2.0  •  SIN ROOT",
+                    "OAXACO SOUND  •  BUILD 0.5.0  •  SIN ROOT  •  MODO GLOBAL EXPERIMENTAL",
                     color = Color(0xFF71839B),
                     fontSize = 9.sp,
                     letterSpacing = 1.2.sp,

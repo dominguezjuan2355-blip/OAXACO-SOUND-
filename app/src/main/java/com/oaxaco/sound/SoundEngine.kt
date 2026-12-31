@@ -88,6 +88,19 @@ class SoundEngine(context: Context) {
 
     fun isPlaying(): Boolean = runCatching { player?.isPlaying == true }.getOrDefault(false)
 
+    fun currentPositionMs(): Long =
+        runCatching { player?.currentPosition?.toLong() ?: 0L }.getOrDefault(0L)
+
+    fun durationMs(): Long =
+        runCatching { player?.duration?.toLong() ?: 0L }.getOrDefault(0L)
+
+    fun seekTo(positionMs: Long) {
+        runCatching {
+            val duration = player?.duration ?: return@runCatching
+            player?.seekTo(positionMs.coerceIn(0L, duration.toLong()).toInt())
+        }
+    }
+
     fun setBoost(db: Float) {
         requestedBoostDb = db.coerceIn(0f, 12f)
         runCatching { loudness?.setTargetGain((requestedBoostDb * 100f).roundToInt()) }

@@ -104,7 +104,7 @@ private fun OaxacoSoundApp() {
     var positionMs by remember { mutableStateOf(0L) }
     var durationMs by remember { mutableStateOf(0L) }
     var sleepMinutes by remember { mutableStateOf(0) }
-    var activePreset by remember { mutableStateOf("PERSONAL") }
+    var activePreset by remember { mutableStateOf(soundPrefs.getString("preset", "PERSONAL") ?: "PERSONAL") }
 
     fun startTrack(index: Int) {
         if (index !in queue.indices) return

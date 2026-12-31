@@ -321,10 +321,11 @@ private fun OaxacoSoundApp() {
                         ) { Text(if (isPlaying) "PAUSAR" else "SEGUIR", fontSize = 10.sp, fontWeight = FontWeight.Black) }
                         Button(
                             onClick = {
-                                engine.stop()
+                                engine.pause()
+                                engine.seekTo(0L)
                                 isPlaying = false
                                 positionMs = 0L
-                                status = "Detenido"
+                                status = "Detenido · listo para reanudar"
                             },
                             enabled = selectedUri != null,
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263B55)),

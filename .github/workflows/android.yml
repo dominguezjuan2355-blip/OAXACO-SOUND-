@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# Keep only the newest APK build for the main branch.
+concurrency:
+  group: oaxaco-sound-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-debug-apk:
     name: Build debug APK

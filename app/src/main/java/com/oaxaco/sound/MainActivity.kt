@@ -81,12 +81,26 @@ private fun OaxacoSoundApp() {
     var isPlaying by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Listo para sonar") }
     var output by remember { mutableStateOf(engine.outputName()) }
+    val soundPrefs = remember {
+        context.getSharedPreferences("oaxaco_sound_settings", android.content.Context.MODE_PRIVATE)
+    }
     var systemVolume by remember { mutableStateOf(engine.systemVolumePercent()) }
-    var boost by remember { mutableStateOf(4f) }
-    var bass by remember { mutableStateOf(35f) }
-    var virtualizerOn by remember { mutableStateOf(false) }
+    var boost by remember { mutableStateOf(soundPrefs.getFloat("boost", 4f)) }
+    var bass by remember { mutableStateOf(soundPrefs.getFloat("bass", 35f)) }
+    var virtualizerOn by remember { mutableStateOf(soundPrefs.getBoolean("virtualizer", false)) }
+    var stereoBalance by remember { mutableStateOf(soundPrefs.getFloat("balance", 0f)) }
     var effectInfo by remember { mutableStateOf("Los efectos se activan al reproducir audio.") }
-    var eq by remember { mutableStateOf(listOf(0f, 0f, 0f, 0f, 0f)) }
+    var eq by remember {
+        mutableStateOf(
+            listOf(
+                soundPrefs.getFloat("eq_0", 0f),
+                soundPrefs.getFloat("eq_1", 0f),
+                soundPrefs.getFloat("eq_2", 0f),
+                soundPrefs.getFloat("eq_3", 0f),
+                soundPrefs.getFloat("eq_4", 0f)
+            )
+        )
+    }
     var positionMs by remember { mutableStateOf(0L) }
     var durationMs by remember { mutableStateOf(0L) }
     var sleepMinutes by remember { mutableStateOf(0) }
@@ -131,6 +145,7 @@ private fun OaxacoSoundApp() {
         bass = bassValue
         boost = boostValue
         virtualizerOn = spatial
+        stereoBalance = 0f
         values.forEachIndexed { index, value -> engine.setEqualizerBand(index, value) }
         engine.setBass(bassValue)
         engine.setBoost(boostValue)
@@ -171,6 +186,26 @@ private fun OaxacoSoundApp() {
             sleepMinutes = 0
             status = "Temporizador: reproducción pausada"
         }
+    }
+
+    LaunchedEffect(boost, bass, virtualizerOn, eq, stereoBalance, activePreset) {
+        engine.setBoost(boost)
+        engine.setBass(bass)
+        engine.setVirtualizerEnabled(virtualizerOn)
+        engine.setStereoBalance(stereoBalance)
+        eq.forEachIndexed { index, value -> engine.setEqualizerBand(index, value) }
+        soundPrefs.edit()
+            .putFloat("boost", boost)
+            .putFloat("bass", bass)
+            .putBoolean("virtualizer", virtualizerOn)
+            .putFloat("balance", stereoBalance)
+            .putString("preset", activePreset)
+            .putFloat("eq_0", eq[0])
+            .putFloat("eq_1", eq[1])
+            .putFloat("eq_2", eq[2])
+            .putFloat("eq_3", eq[3])
+            .putFloat("eq_4", eq[4])
+            .apply()
     }
 
     DisposableEffect(engine) {
@@ -391,6 +426,22 @@ private fun OaxacoSoundApp() {
                         },
                         valueRange = 0f..100f
                     )
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("BALANCE ESTÉREO", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        Text(balanceText(stereoBalance), color = ElectricBlue, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Slider(
+                        value = stereoBalance,
+                        onValueChange = {
+                            stereoBalance = it
+                            engine.setStereoBalance(it)
+                            activePreset = "PERSONAL"
+                        },
+                        valueRange = -1f..1f
+                    )
+                    Text("CENTRO · IZQUIERDA · DERECHA", color = SoftText, fontSize = 10.sp)
+                    Spacer(Modifier.height(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("3D / VIRTUALIZER", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
@@ -541,6 +592,12 @@ private fun queryDisplayName(context: android.content.Context, uri: Uri): String
             }
     }
     return result ?: uri.lastPathSegment ?: "Audio seleccionado"
+}
+
+private fun balanceText(value: Float): String = when {
+    value < -0.05f -> "L ${(value * -100f).toInt()}%"
+    value > 0.05f -> "R ${(value * 100f).toInt()}%"
+    else -> "CENTRO"
 }
 
 private fun formatTime(milliseconds: Long): String {

@@ -28,3 +28,6 @@ El workflow **Android APK** compila el proyecto al hacer push a `main`. Descarga
 - Android 8.0 o posterior (API 26+).
 - No requiere root.
 - No necesita permisos de almacenamiento: el usuario selecciona archivos mediante el selector de documentos de Android.
+
+## Automatización
+Las compilaciones de APK se ejecutan en GitHub Actions. Cuando se suben cambios nuevos a `main`, las compilaciones antiguas se cancelan para priorizar el código más reciente.

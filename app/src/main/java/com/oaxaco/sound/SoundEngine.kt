@@ -31,6 +31,7 @@ class SoundEngine(context: Context) {
     private var requestedBoostDb = 4f
     private var requestedBass = 35f
     private var requestedVirtualizer = false
+    private var stereoBalance = 0f
     private val eqValues = floatArrayOf(0f, 0f, 0f, 0f, 0f)
 
     var availableEffects: Int = 0
@@ -45,6 +46,7 @@ class SoundEngine(context: Context) {
         stop()
         val newPlayer = MediaPlayer()
         player = newPlayer
+        applyStereoBalance()
 
         try {
             newPlayer.setAudioAttributes(
@@ -116,6 +118,18 @@ class SoundEngine(context: Context) {
     fun setVirtualizerEnabled(enabled: Boolean) {
         requestedVirtualizer = enabled
         runCatching { virtualizer?.setEnabled(enabled) }
+    }
+
+    /** -1.0 = left, 0.0 = center, 1.0 = right. */
+    fun setStereoBalance(value: Float) {
+        stereoBalance = value.coerceIn(-1f, 1f)
+        applyStereoBalance()
+    }
+
+    private fun applyStereoBalance() {
+        val left = if (stereoBalance > 0f) 1f - stereoBalance else 1f
+        val right = if (stereoBalance < 0f) 1f + stereoBalance else 1f
+        runCatching { player?.setVolume(left, right) }
     }
 
     fun setEqualizerBand(index: Int, db: Float) {
